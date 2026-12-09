@@ -155,6 +155,7 @@ body.theater .stage {
 
   <div class="controls">
     <button class="btn primary" id="pick" type="button">動画を選ぶ</button>
+    <button class="btn" id="first" type="button" disabled aria-label="最初の動画の頭から">⏮︎ 最初へ</button>
     <button class="btn" id="prev" type="button" disabled aria-label="前の動画">◀︎ 前へ</button>
     <button class="btn" id="playpause" type="button" disabled>一時停止</button>
     <button class="btn" id="next" type="button" disabled aria-label="次の動画">次へ ▶︎</button>
@@ -321,6 +322,7 @@ body.theater .stage {
   video.addEventListener('play', update);
   video.addEventListener('pause', update);
   $('next').onclick = next; $('prev').onclick = prev;
+  $('first').onclick = function () { if (order.length) goTo(0); };
   $('playpause').onclick = function () { if (video.paused) play(); else video.pause(); };
   video.addEventListener('click', function () { if (video.paused) play(); else video.pause(); });
 
@@ -346,7 +348,7 @@ body.theater .stage {
 
   function update() {
     var has = order.length > 0;
-    ['prev', 'next', 'playpause', 'theater'].forEach(function (id) { $(id).disabled = !has; });
+    ['first', 'prev', 'next', 'playpause', 'theater'].forEach(function (id) { $(id).disabled = !has; });
     $('playpause').textContent = video.paused ? '再生' : '一時停止';
     $('counter').hidden = !has;
     if (has) $('counter').textContent = (pos + 1) + ' / ' + order.length;

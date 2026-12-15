@@ -7,6 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="連続再生">
+<meta name="theme-color" id="themeColor" content="#121614">
 <link rel="manifest" href="manifest.json">
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}[hidden]{display:none!important}</style>
 <title>おまかせ連続再生</title>
@@ -108,10 +109,13 @@ input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; poin
 .help ul { margin: 6px 0 0; padding-left: 1.2em; display: grid; gap: 4px; }
 
 /* 大画面モード */
+/* 上下のツールバー（Liquid Glass）越しに明るい背景がぼけて見えないよう、ページ全体を黒にする */
+html.theater, html.theater body { background: #000; overflow: hidden; }
+html.theater { padding: 0; }
 body.theater { overflow: hidden; }
 body.theater .stage {
   position: fixed; inset: 0; z-index: 20; border-radius: 0; aspect-ratio: auto;
-  width: 100vw; height: 100vh; height: 100dvh; max-height: none; margin: 0;
+  width: 100vw; height: 100vh; height: 100lvh; max-height: none; margin: 0; background: #000;
 }
 /* 同じ動画をくり返すボタン（再生画面の左上に小さく） */
 .repeat1 {
@@ -334,18 +338,23 @@ body.theater .stage {
   function fsEl() { return document.fullscreenElement || document.webkitFullscreenElement; }
   $('theater').onclick = function () {
     var st = $('stage');
-    document.body.classList.add('theater'); $('exit').hidden = false;
+    setTheater(true); $('exit').hidden = false;
     window.scrollTo(0, 0);
     var req = st.requestFullscreen || st.webkitRequestFullscreen || st.webkitRequestFullScreen;
     if (req) { try { var r = req.call(st); if (r && r.catch) r.catch(function () {}); } catch (e) {} }
   };
-  function onFs() { if (!fsEl() && !document.body.classList.contains('theater')) return; if (!fsEl() && fsWas) { document.body.classList.remove('theater'); $('exit').hidden = true; } fsWas = !!fsEl(); }
+  function setTheater(on) {
+    document.body.classList.toggle('theater', on);
+    document.documentElement.classList.toggle('theater', on);
+    $('themeColor').setAttribute('content', on ? '#000000' : '#121614');
+  }
+  function onFs() { if (!fsEl() && !document.body.classList.contains('theater')) return; if (!fsEl() && fsWas) { setTheater(false); $('exit').hidden = true; } fsWas = !!fsEl(); }
   var fsWas = false;
   document.addEventListener('fullscreenchange', onFs);
   document.addEventListener('webkitfullscreenchange', onFs);
   $('a2hs').onclick = function () { $('a2hsHelp').hidden = !$('a2hsHelp').hidden; };
   $('exit').onclick = function () {
-    document.body.classList.remove('theater'); $('exit').hidden = true;
+    setTheater(false); $('exit').hidden = true;
     var ex = document.exitFullscreen || document.webkitExitFullscreen;
     if (fsEl() && ex) { try { var r = ex.call(document); if (r && r.catch) r.catch(function () {}); } catch (e) {} }
   };

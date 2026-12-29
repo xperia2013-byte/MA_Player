@@ -107,6 +107,8 @@ input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; poin
 
 .help { color: var(--muted); font-size: .85rem; border-top: 1px solid var(--line); padding-top: 12px; }
 .help ul { margin: 6px 0 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.help .pk { font-family: ui-monospace, monospace; word-break: break-all; color: var(--fg, #fff); user-select: all; -webkit-user-select: all; }
+#note { white-space: pre-line; }
 
 /* 大画面モード */
 /* 上下のツールバー（Liquid Glass）越しに明るい背景がぼけて見えないよう、ページ全体を黒にする */
@@ -167,6 +169,7 @@ body.theater .stage {
     <button class="btn" id="next" type="button" disabled aria-label="次の動画">次へ ▶︎</button>
     <button class="btn" id="theater" type="button" disabled>大画面</button>
     <button class="btn" id="a2hs" type="button">ホーム画面に追加</button>
+    <button class="btn" id="keyBtn" type="button">iPadの鍵</button>
     <span class="spacer"></span>
     <label class="toggle"><input type="checkbox" id="loop" checked><span>最後まで行ったら最初から</span></label>
     <label class="toggle"><input type="checkbox" id="shuffle"><span>シャッフル</span></label>
@@ -180,7 +183,18 @@ body.theater .stage {
       <li>3. 右上の「追加」をタップ。次からはホーム画面のアイコンで開けます</li>
     </ul>
   </div>
-  <input type="file" id="file" accept="video/*" multiple>
+  <div class="help" id="keyHelp" hidden>
+    このiPadの鍵（H3動画の「受け手」に足す公開鍵）
+    <p class="pk" id="pkText">作成中…</p>
+    <button class="btn" id="pkCopy" type="button">コピー</button>
+    <ul>
+      <li>この文字列をPCのイラストリーチェで受け手に追加すると、その動画（.mav）をここで再生できます。</li>
+      <li>秘密の鍵はこのアプリの中だけにあり、外には出ません。ホーム画面のアイコンとSafariのタブでは鍵が別なので、ふだん使う方で開いてコピーしてください。</li>
+    </ul>
+  </div>
+  <div class="help" id="note" hidden></div>
+  <input type="file" id="file" multiple>
+  <script src="mav.js"></script>
 
 
   <div class="help">
@@ -257,13 +271,34 @@ body.theater .stage {
     }).catch(function () { return fallback; });
   }
 
+  function note(t) { $('note').textContent = t || ''; $('note').hidden = !t; }
+  var MAV_ERR = { nokey: 'この動画にはこのiPadの鍵が入っていません', broken: '壊れているか書き換えられています', version: '新しい形式で読めません', notmav: '形式が違います' };
+  // .mavは中で復号してから、ふつうの動画と同じようにリストへ入れる
+  function toItem(f) {
+    return MAV.isMav(f).then(function (yes) {
+      if (!yes) return readMovieDate(f).then(function (d) { return { name: f.name, url: URL.createObjectURL(f), date: d }; });
+      note('H3動画を開いています… ' + f.name);
+      return MAV.open(f, function (r) { note('H3動画を開いています… ' + f.name + ' ' + Math.round(r * 100) + '%'); })
+        .then(function (o) {
+          return readMovieDate(o.blob).then(function (d) {
+            return { name: f.name.replace(/\.mav$/i, ''), url: URL.createObjectURL(o.blob), date: d, model: o.meta.model };
+          });
+        }).catch(function (e) { errs.push(f.name + '：' + (MAV_ERR[e.code] || '開けませんでした')); return null; });
+    });
+  }
+  var errs = [];
   file.addEventListener('change', function () {
     var files = Array.prototype.slice.call(file.files || []);
     if (!files.length) return;
     file.value = '';
-    Promise.all(files.map(readMovieDate)).then(function (dates) {
+    errs = [];
+    var items = [];
+    files.reduce(function (p, f) { return p.then(function () { return toItem(f).then(function (it) { if (it) items.push(it); }); }); }, Promise.resolve())
+    .then(function () {
+      note(errs.join('\n'));
+      if (!items.length) return;
       var cur = pos >= 0 ? list[order[pos]] : null;
-      files.forEach(function (f, i) { list.push({ name: f.name, url: URL.createObjectURL(f), date: dates[i] }); });
+      items.forEach(function (it) { list.push(it); });
       // 新しい日付から古い日付の順に並べる
       list.sort(function (a, b) { return b.date - a.date; });
       order = list.map(function (_, i) { return i; });
@@ -273,6 +308,17 @@ body.theater .stage {
       if (pos < 0 || video.paused) goTo(0);
     });
   });
+
+  $('keyBtn').onclick = function () {
+    $('keyHelp').hidden = !$('keyHelp').hidden;
+    if ($('keyHelp').hidden) return;
+    MAV.publicKeyText().then(function (t) { $('pkText').textContent = t; })
+      .catch(function () { $('pkText').textContent = '鍵を作れませんでした'; });
+  };
+  $('pkCopy').onclick = function () {
+    var t = $('pkText').textContent;
+    if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { $('pkCopy').textContent = 'コピーしました'; }).catch(function () {});
+  };
 
   function rebuildOrder(keepCurrent) {
     var cur = pos >= 0 ? order[pos] : -1;
@@ -364,7 +410,7 @@ body.theater .stage {
     ['first', 'prev', 'next', 'playpause', 'theater'].forEach(function (id) { $(id).disabled = !has; });
     $('playpause').textContent = video.paused ? '再生' : '一時停止';
     $('counter').hidden = !has; $('first2').hidden = !has;
-    if (has) $('counter').textContent = (pos + 1) + ' / ' + order.length;
+    if (has) { var it = list[order[pos]]; $('counter').textContent = (pos + 1) + ' / ' + order.length + (it && it.model ? ' · ' + it.model : ''); }
     var cur = pos >= 0 ? order[pos] : -1;
     Array.prototype.forEach.call(reel.children, function (el, i) {
       el.classList.toggle('now', i === cur);
